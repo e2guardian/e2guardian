@@ -77,7 +77,7 @@ class RegExp
     // compile the given regular expression
     bool comp(const char *exp);
     // match the given text against the pre-compiled expression
-    bool match(const char *text, struct RegResult& rs);   //where results are needed
+    bool match(const char *text, class RegResult& rs);      //where results are needed
     bool match(const char *text);   //where results are not needed
     bool basematch(const char *text, struct RegResult* rs= nullptr);
 
