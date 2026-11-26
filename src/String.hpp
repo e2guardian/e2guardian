@@ -78,6 +78,7 @@ class String : public std::string
     long int hexToInteger();
     // case conversions
     void toLower();
+    void toLower(bool &changed);
     void toUpper();
 
     // Swap characters

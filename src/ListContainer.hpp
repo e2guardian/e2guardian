@@ -129,10 +129,17 @@ class ListContainer
 
     void reset();
 
-    bool readPhraseList(const char *filename, bool isexception, int catindex = -1, int timeindex = -1, bool incref = true, int nlimit=0);
-    bool ifsreadItemList(const char *filename,std::istream *input, String basedir, const char *list_pwd, int len, bool checkendstring, const char *endstring, bool do_includes, bool startswith, int filters);
-    bool ifsReadSortItemList(std::ifstream *input, String basedir, const char *list_pwd, bool checkendstring, const char *endstring, bool do_includes, bool startswith, int filters, const char *filename);
-    bool readItemList(const char *filename, const char *pwd, bool startswith, int filters, bool isip = false, bool istime = false, bool ismap = false);
+    bool readPhraseList(const char *filename, bool isexception, int catindex = -1, int timeindex = -1,
+                        bool incref = true, int nlimit=0);
+    bool ifsreadItemList(const char *filename,std::istream *input, String basedir, const char *list_pwd,
+                         int len, bool checkendstring, const char *endstring, bool do_includes,
+                         bool startswith, int filters,bool issearchterm = false);
+    bool ifsReadSortItemList(std::ifstream *input, String basedir, const char *list_pwd,
+                             bool checkendstring, const char *endstring, bool do_includes,
+                             bool startswith, int filters, const char *filename);
+    bool readItemList(const char *filename, const char *pwd, bool startswith, int filters,
+                      bool isip = false, bool istime = false, bool ismap = false,
+                      bool issearchterm = false);
     bool readStdinItemList(bool startswith, int filters, const char *filename);
     bool inList(const char *string, String &lastcategory);
     bool inListEndsWith(const char *string, String &lastcategory);
@@ -179,7 +186,8 @@ class ListContainer
     bool checkTimeAtD(int index);
 
     //bool blanketblock;
-    //bool blanket_ip_block;
+    //bool blanket_ip_block;:1
+
     //bool blanketsslblock;
     //bool blanketssl_ip_block;
 
@@ -243,7 +251,8 @@ class ListContainer
     //timelists
     std::vector<TimeLimit> timelist;
 
-    bool readAnotherItemList(const char *filename, const char *list_pwd, bool startswith, int filters, int &list_no);
+    bool readAnotherItemList(const char *filename, const char *list_pwd, bool startswith, int filters,
+                             int &list_no, bool issearchterm = false);
 
     void readPhraseListHelper(String line, bool isexception, int catindex, int timeindex, int &nlimit);
     void readPhraseListHelper2(String phrase, int type, int weighting, int catindex, int timeindex);

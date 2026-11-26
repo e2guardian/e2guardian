@@ -127,8 +127,9 @@ class ListMeta
 
 
 
-   bool readFile(const char *filename, const char *pwd, unsigned int *whichlist, bool sortsw, const char *listname,bool isip = false, bool istime = false,
-           bool is_map = false);
+   bool readFile(const char *filename, const char *pwd, unsigned int *whichlist, bool sortsw,
+                 const char *listname,bool isip = false, bool istime = false,
+           bool is_map = false, bool issearchterm = false);
 
    bool readRegExReplacementFile(const char *filename, const char *pwd, const char *listname, unsigned int &listid,
        std::deque<String> &list_rep, std::deque<RegExp*> &list_comp);

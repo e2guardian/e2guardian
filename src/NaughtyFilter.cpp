@@ -210,350 +210,422 @@ void NaughtyFilter::reset()
 
 }
 
-// check the given document body for banned, weighted, and exception phrases (and PICS, and regexes, &c.)
-// also used for scanning search terms, which causes various features - PICS, META/TITLE extraction, etc. - to be disabled
+void NaughtyFilter::clear_punct(const char* text, off_t text_len, char* &body_no_punc, off_t &dctext_len) {
+    off_t j;
+    body_no_punc[0] = ' ';   // put space at start so that word at start may match
+    off_t k = 1;
+    const char *endtext = text + text_len;
+    bool lastspace = true;
+    bool makespace = false;
+    for (auto i = text; i < endtext; i++) {
+        makespace = (*i < '/' || *i == ':' || *i == ';' || *i == '=' || *i == '?' || *i == '@' || (*i > 90 && *i < 97));
+        if (makespace || (*i == 32)) {
+            if (lastspace) continue;
+            lastspace = true;
+        } else {
+            if (lastspace)
+                lastspace = false;
+        }
+        if (makespace) {
+            body_no_punc[k++] = 32;
+        } else {
+            body_no_punc[k++] = *i;
+        }
+    }
+    if(!lastspace)
+        body_no_punc[k++] = 32;
+    dctext_len = k;
+}
+
+void NaughtyFilter::clear_punct_and_gtlt(const char* text, off_t text_len, char* &body_no_punc, off_t &dctext_len) {
+    off_t j;
+    body_no_punc[0] = ' ';   // put space at start so that word at start may match
+    off_t k = 1;
+    const char *endtext = text + text_len;
+    bool lastspace = true;
+    bool makespace = false;
+    for (auto i = text; i < endtext; i++) {
+        makespace = (*i < '/' || (*i > '9' && *i < 'A') || (*i > 'Z' && *i < 'a'));
+        if (makespace || (*i == 32)) {
+            if (lastspace) continue;
+            lastspace = true;
+        } else {
+            if (lastspace)
+                lastspace = false;
+        }
+        if (makespace) {
+            body_no_punc[k++] = 32;
+        } else {
+            body_no_punc[k++] = *i;
+        }
+    }
+    if(!lastspace)
+        body_no_punc[k++] = 32;
+    dctext_len = k;
+}
+
+void NaughtyFilter::clear_gtlt(const char* text, off_t text_len, char* &body_no_nogtlt, off_t &dctext_len) {
+    off_t j;
+//    body_no_nogtlt[0] = ' ';   // put space at start so that word at start may match
+//    no need to add space at start as already added by previous clear_punc() call
+    off_t k = 0;
+    const char *endtext = text + text_len;
+    bool lastspace = false;
+    bool makespace = false;
+    for (auto i = text; i < endtext; i++) {
+        makespace = (*i == '<' || (*i == '>'));
+        if (makespace || (*i == 32)) {
+            if (lastspace) continue;
+            lastspace = true;
+        } else {
+            if (lastspace)
+                lastspace = false;
+        }
+        if (makespace) {
+            body_no_nogtlt[k++] = 32;
+        } else {
+            body_no_nogtlt[k++] = *i;
+        }
+    }
+    if (!lastspace)
+        body_no_nogtlt[k++] = 32;
+    dctext_len = k;
+}
+
+void NaughtyFilter::clear_html(const char* text, off_t text_len, char* &body_no_html, off_t &dctext_len) {
+    body_no_html[0] = ' ';   // put space at start so that word at start may match
+    DEBUG_content("\"Smart\" filtering is enabled");
+    off_t j = 1;
+    const char *endtext = text + text_len;
+    bool lastspace = true;
+    bool makespace = false;
+    bool inhtml = false; // to flag if our pointer is within a html <>
+
+    for (auto i = text; i < endtext; i++) {
+        if (*i == '<') {
+            inhtml = true; // flag we are inside a html <>
+            continue;
+        }
+        if (*i == '>') { // flag we have just left a html <>
+            inhtml = false;
+            makespace = true;
+        }
+        if (makespace || (*i == 32)) {
+            if (lastspace) continue;
+            lastspace = true;
+        } else {
+            if (lastspace)
+                lastspace = false;
+        }
+            if (!inhtml) { // if it passed the filters
+                if (makespace)
+                    body_no_html[j++] = 32;
+                else
+                    body_no_html[j++] = *i; // copy it to the filtered copy
+            }
+        }
+    if (!lastspace)
+        body_no_html[j++] = 32;
+    dctext_len = j;
+}
+
+bool NaughtyFilter::make_lower(char *text, off_t text_len) {
+
+    const char *endtext = text + text_len;
+    bool has_changed = false;
+    for (auto i = text; i < endtext; i++) {
+        if (*i >= 'A' && *i <= 'Z') {
+            *i = 'a' + *i - 'A';
+            if (!has_changed) has_changed = true;
+        } else if (*i >= 192 && *i <= 221) { // for accented chars
+            *i += 32; // 224 + c - 192
+            if (!has_changed) has_changed = true;
+        }
+    }
+    return has_changed;
+}
+
+void NaughtyFilter::hexdecode(const char* text, off_t text_len, char* &dctext, off_t &dctext_len) {
+
+    unsigned char c = 0;
+    unsigned char c1;
+    unsigned char c2;
+    unsigned char c3;
+    char hexval[5] = "0x"; // Initializes a "hexadecimal string"
+    hexval[4] = '\0';
+    char *ptr; // pointer required by strtol
+
+    // make a copy of the escaped document char by char
+    off_t i = 0;
+    off_t j = 0;
+    while (i < text_len- 3) { // we lose 3 bytes but what the hell..
+        c1 = text[i];
+        c2 = text[i + 1];
+        c3 = text[i + 2];
+        if (c1 == '%' && (((c2 >= '0') && (c2 <= '9')) || ((c2 >= 'a') && (c2 <= 'f')) || ((c2 >= 'A') && (c2 <= 'F')))
+            && (((c3 >= '0') && (c3 <= '9')) || ((c3 >= 'a') && (c3 <= 'f')) || ((c3 >= 'A') && (c3 <= 'F')))) {
+            hexval[2] = c2;
+            hexval[3] = c3;
+            c = (unsigned char)strtol(hexval, &ptr, 0);
+            i += 3;
+        } else {
+            c = c1;
+            i++;
+        }
+        dctext[j] = c;
+        j++;
+    }
+    // copy any remaining bytes
+    while (i < text_len) {
+        dctext[j++] = text[i++];
+    }
+    dctext[j] = '\0';
+    dctext_len = j;
+}
+
+void NaughtyFilter::extract_meta(char* text, off_t text_len, char* &metatext, off_t &metatext_len) {
+
+    DEBUG_content("Filtering META/title");
+    bool addit = false; // flag if we should copy this char to filtered version
+    bool needcheck = false; // flag if we actually find anything worth filtering
+    off_t bodymetalen;
+
+   // find </head> or <body> as end of search range
+    char *endhead = (char *) strstr(text, "</head");
+    if (endhead != NULL)
+            DEBUG_content("Found '</head', limiting search range");
+    if (endhead == NULL) {
+        endhead = (char *) strstr(text, "<body");
+        if (endhead != NULL)
+                DEBUG_content("Found '<body', limiting search range");
+    }
+
+    // also look for uppercase versions
+    if (endhead == NULL) {
+        endhead = strstr(text, "</HEAD");
+        if (endhead != NULL)
+                DEBUG_content("Found '</HEAD', limiting search range");
+        if (endhead == NULL) {
+            endhead = strstr(text, "<BODY");
+            if (endhead != NULL)
+                    DEBUG_content("Found '<BODY', limiting search range");
+        }
+    }
+
+    if (endhead == NULL)
+        endhead = text + text_len;
+
+    metatext = new char[(endhead - text) + 128 + 2];
+    std::memset(metatext, 0, (endhead - text) + 128 + 2);
+
+    // initialisation for removal of duplicate non-alphanumeric characters
+    off_t i = 0;
+    off_t j = 1;
+    metatext[0] = 32;
+    char c;
+
+    for (i = 0; i < (endhead - text) - 7; i++) {
+        c = text[i];
+        // are we at the start of a tag?
+        if ((!addit) && (c == '<')) {
+            if ((strncmp(text + i + 1, "meta", 4) == 0) or ((strncmp(text + i + 1, "META", 4) == 0))) {
+                DEBUG_content("Found META");
+                // start adding data to the check buffer
+                addit = true;
+                needcheck = true;
+                // skip 'meta '
+                i += 6;
+                c = text[i];
+            }
+                // are we at the start of a title tag?
+            else if ((strncmp(text + i + 1, "title", 5) == 0) or ((strncmp(text + i + 1, "TITLE", 5) == 0))) {
+                DEBUG_content("Found TITLE");
+                // start adding data to the check buffer
+                addit = true;
+                needcheck = true;
+                // skip 'title>'
+                i += 7;
+                c = text[i];
+            }
+        }
+        // meta tags end at a >
+        // title tags end at the next < (opening of </title>)
+        if (addit && ((c == '>') || (c == '<'))) {
+            // stop ading data
+            addit = false;
+            // add a space before the next word in the check buffer
+            metatext[j++] = 32;
+        }
+
+        if (addit) {
+            // if we're in "record" mode (i.e. inside a title/metatag), strip certain characters out
+            // of the data (to sanitise metatags & aid filtering of titles)
+            //if (c == ',' || c == '=' || c == '"' || c == '\''
+            //    || c == '(' || c == ')' || c == '.') {
+            //    // replace with a space
+            //    c = 32;
+            //}   // This done later in convert to lc
+            // don't bother duplicating spaces
+            if ((c != 32) || (c == 32 && (metatext[j - 1] != 32))) {
+                metatext[j++] = c; // copy it to the filtered copy
+            }
+        }
+    }
+    if (j > 1)
+        metatext[j++] = 32; //add space to end
+    metatext_len = j;
+    return;
+}
+
+// check the given document body for banned, weighted, and exception phrases (and regexes, &c.)
+// also used for scanning search terms, which causes various features - META/TITLE extraction, etc. - to be disabled
 void NaughtyFilter::checkme(const char *rawbody, off_t rawbodylen, const String *url,
-    const String *domain, FOptionContainer* &foc, unsigned int phraselist, int limit, bool searchterms)
-{
+    const String *domain, FOptionContainer* &foc, unsigned int phraselist, int limit, bool searchterms) {
+    bool do_strip;
+    do_strip = !searchterms;
     if (searchterms) {
         DEBUG_content("Content flagged as search terms - disabling hex decoding, META/TITLE extraction & HTML removal");
     }
-
 
     if (foc->weighted_phrase_mode == 0) {
         DEBUG_content("Weighted phrase mode 0 - not going any further.");
         return;
     }
+    off_t scantextlen = rawbodylen;
+    char *scantext = (char *) rawbody;
+    bool not_raw = false;
+
+    if (!searchterms && o.naughty.phrase_filter_mode == 3) {                             // META/TITLE only scan
+        extract_meta((char *) rawbody, rawbodylen, scantext, scantextlen);
+        do_strip = false;
+        not_raw = true;
+        if (scantextlen < 4) {  // nothing to scan
+            if (scantext != rawbody) {
+                delete scantext;
+            }
+            return;
+        };
+    }
+
+    if (o.naughty.phrase_filter_mode == 0) // only strip where not searchterms and pfm is 1 or 2
+        do_strip = false;
 
     // hex-decoded data (not case converted)
-    off_t hexdecodedlen = rawbodylen;
-    const char *hexdecoded = rawbody;
+    off_t hexdecodedlen = scantextlen;
+    const char *hexdecoded = scantext;
 
-    unsigned char c='\0';
+    unsigned char c = '\0';
 
     // Hex decode content if desired
     // Do this now, as it's not especially case-sensitive,
     // and the case alteration should modify case post-decoding
     // Search terms are already hex decoded, as they need to be to strip URL decoding
-    if (!searchterms && o.naughty.hex_decode_content) { // Mod suggested by AFN Tue 8th April 2003
+    if (!searchterms && o.naughty.hex_decode_content) {
         DEBUG_content("Hex decoding is enabled");
-        char *hexdecoded_buf = new char[rawbodylen + 128 + 1];
-        std::memset(hexdecoded_buf, 0, rawbodylen + 128 + 1);
-        unsigned char c1;
-        unsigned char c2;
-        unsigned char c3;
-        char hexval[5] = "0x"; // Initializes a "hexadecimal string"
-        hexval[4] = '\0';  //TODO: should this not be hexval[2]??? - No this is correct but inefficient
-        char *ptr; // pointer required by strtol
-
-        // make a copy of the escaped document char by char
-        off_t i = 0;
-        off_t j = 0;
-        while (i < rawbodylen - 3) { // we lose 3 bytes but what the hell..
-            c1 = rawbody[i];
-            c2 = rawbody[i + 1];
-            c3 = rawbody[i + 2];
-            if (c1 == '%' && (((c2 >= '0') && (c2 <= '9')) || ((c2 >= 'a') && (c2 <= 'f')) || ((c2 >= 'A') && (c2 <= 'F')))
-                && (((c3 >= '0') && (c3 <= '9')) || ((c3 >= 'a') && (c3 <= 'f')) || ((c3 >= 'A') && (c3 <= 'F')))) {
-                hexval[2] = c2;
-                hexval[3] = c3;
-                c = (unsigned char)strtol(hexval, &ptr, 0);
-                i += 3;
-            } else {
-                c = c1;
-                i++;
-            }
-            hexdecoded_buf[j] = c;
-            j++;
-        }
-        // copy any remaining bytes
-        while (i < rawbodylen) {
-            hexdecoded_buf[j++] = rawbody[i++];
-        }
-        hexdecoded_buf[j] = '\0';
-        hexdecodedlen = j;
+        char *hexdecoded_buf = new char[scantextlen + 128 + 1];
+        std::memset(hexdecoded_buf, 0, scantextlen + 128 + 1);
+        hexdecode(scantext, scantextlen, hexdecoded_buf, hexdecodedlen);
         hexdecoded = hexdecoded_buf;
+        not_raw = true;
     }
 
-    // scan twice, with & without case conversion (if desired) - aids support for exotic char encodings
-    // TODO: move META/title sentinel location outside this loop, as they are not case sensitive operations
     bool preserve_case = (o.naughty.preserve_case != 0);
-    bool do_raw = false;
-    bool do_nohtml = false;
+    bool scan_both_case = (o.naughty.preserve_case == 2);
+    bool do_raw = (searchterms || (o.naughty.phrase_filter_mode == 0 || o.naughty.phrase_filter_mode == 2));
 
-    if (o.naughty.preserve_case == 2) {
-        // scanning twice *is* desired
-        // first time round the loop, don't preserve case (non-exotic encodings)
-        DEBUG_content("Filtering with/without case preservation is enabled");
-        preserve_case = false;
-    }
-
-    // Store for the lowercase (maybe) data
+    // Store for the data with punctuation changed to spaces and multi-spaces removed
     // The extra 128 is used for various speed tricks to
     // squeeze as much speed as possible.
-    char *bodylc = new char[hexdecodedlen + 128 + 1];
-    std::memset(bodylc, 0, hexdecodedlen + 128 + 1);
+    char *body_no_punc = new char[hexdecodedlen + 128 + 2];
+    std::memset(body_no_punc, 0, hexdecodedlen + 128 + 2);
+    off_t body_no_punc_len = hexdecodedlen;
+
+    if (do_raw && !do_strip) {
+        //copy and get rid of punt marks and '<>"
+        clear_punct_and_gtlt(hexdecoded, hexdecodedlen, body_no_punc, body_no_punc_len);
+    } else {
+        // copy and just get rid of punt marks
+        clear_punct(hexdecoded, hexdecodedlen, body_no_punc, body_no_punc_len);
+    };
+
+    if (!preserve_case) {   // we can make lower case now so just doing it once
+        make_lower(body_no_punc, body_no_punc_len);
+    };
+
 
     // Store for the tag-stripped data
     // Don't bother tag stripping search terms
     char *bodynohtml = NULL;
-    if (!searchterms && (o.naughty.phrase_filter_mode == 1 || o.naughty.phrase_filter_mode == 2)) {
-        do_nohtml = true;
-        bodynohtml = new char[hexdecodedlen + 128 + 1];
-        std::memset(bodynohtml, 0, hexdecodedlen + 128 + 1);
-    }
-
-    if ((o.naughty.phrase_filter_mode == 0 || o.naughty.phrase_filter_mode == 2 || o.naughty.phrase_filter_mode == 3))
-        do_raw = true;
-
-    for (int loop = 0; loop < (o.naughty.preserve_case == 2 ? 2 : 1); loop++) {
-        DEBUG_content("Preserve case: ", preserve_case );
-
-        off_t i, j;
-        if (searchterms || do_raw)
-            DEBUG_content("Raw content needed");
-
-        // use the one that's been hex decoded, but not stripped
-        // make a copy of the document lowercase char by char
-        if (preserve_case) {
-            if (do_nohtml || o.naughty.phrase_filter_mode == 3) {
-                for (i = 0; i < hexdecodedlen; i++) {
-                    c = hexdecoded[i];
-                    //				if (c == 13 || c == 9 || c == 10) {
-                    if (c < '/' || c == ':' || c == ';' || c == '=' || c == '?' || c == '@' || (c > 90 && c < 97)) {
-                        c = 32; // convert all whitespace and most punctuation marks to a space
-                    }
-                    bodylc[i] = c;
-                }
-            } else { // not being html striped so can remove < > now
-                for (i = 0; i < hexdecodedlen; i++) {
-                    c = hexdecoded[i];
-                    //				if (c == 13 || c == 9 || c == 10) {
-                    if (c < '/' || (c > '9' && c < 'A') || (c > 'Z' && c < 'a')) {
-                        c = 32; // convert all whitespace and most punctuation marks to a space
-                    }
-                    bodylc[i] = c;
-                }
-            }
-        } else {
-            DEBUG_content("Not preserving case of raw content");
-            if (do_nohtml || o.naughty.phrase_filter_mode == 3) {
-                for (i = 0; i < hexdecodedlen; i++) {
-                    c = hexdecoded[i];
-                    if (c >= 'A' && c <= 'Z') {
-                        c = 'a' + c - 'A';
-                    } else if (c >= 192 && c <= 221) { // for accented chars
-                        c += 32; // 224 + c - 192
-                    } else {
-                        //if (c == 13 || c == 9 || c == 10) {
-                        if (c < '/' || c == ':' || c == ';' || c == '=' || c == '?' || c == '@' || (c > 90 && c < 97)) {
-                            c = 32; // convert all whitespace and most punctuation marks to a space
-                        }
-                    }
-                    bodylc[i] = c;
-                }
-            } else { // not being html striped so can remove < > now
-                for (i = 0; i < hexdecodedlen; i++) {
-                    c = hexdecoded[i];
-                    if (c >= 'A' && c <= 'Z') {
-                        c = 'a' + c - 'A';
-                    } else if (c >= 192 && c <= 221) { // for accented chars
-                        c += 32; // 224 + c - 192
-                    } else {
-                        //if (c == 13 || c == 9 || c == 10) {
-                        if (c < '/' || (c > '9' && c < 'A') || (c > 'Z' && c < 'a')) {
-                            c = 32; // convert all whitespace and most punctuation marks to a space
-                        }
-                    }
-                    bodylc[i] = c;
-                }
-            }
-        }
-
-        // filter meta tags & title only
-        // based on idea from Nicolas Peyrussie
-        if (!searchterms && (o.naughty.phrase_filter_mode == 3)) {
-            DEBUG_content("Filtering META/title");
-            bool addit = false; // flag if we should copy this char to filtered version
-            bool needcheck = false; // flag if we actually find anything worth filtering
-            off_t bodymetalen;
-
-            // find </head> or <body> as end of search range
-            char *endhead = strstr(bodylc, "</head");
-            if (endhead != NULL)
-                DEBUG_content("Found '</head', limiting search range");
-            if (endhead == NULL) {
-                endhead = strstr(bodylc, "<body");
-                if (endhead != NULL)
-                    DEBUG_content("Found '<body', limiting search range");
-            }
-
-            // if case preserved, also look for uppercase versions
-            if (preserve_case and (endhead == NULL)) {
-                endhead = strstr(bodylc, "</HEAD");
-                if (endhead != NULL)
-                    DEBUG_content("Found '</HEAD', limiting search range");
-                if (endhead == NULL) {
-                    endhead = strstr(bodylc, "<BODY");
-                    if (endhead != NULL)
-                        DEBUG_content("Found '<BODY', limiting search range");
-                }
-            }
-
-            if (endhead == NULL)
-                endhead = bodylc + hexdecodedlen;
-
-            char *bodymeta = new char[(endhead - bodylc) + 128 + 1];
-            std::memset(bodymeta, 0, (endhead - bodylc) + 128 + 1);
-
-            // initialisation for removal of duplicate non-alphanumeric characters
-            j = 1;
-            bodymeta[0] = 32;
-
-            for (i = 0; i < (endhead - bodylc) - 7; i++) {
-                c = bodylc[i];
-                // are we at the start of a tag?
-                if ((!addit) && (c == '<')) {
-                    if ((strncmp(bodylc + i + 1, "meta", 4) == 0) or (preserve_case and (strncmp(bodylc + i + 1, "META", 4) == 0))) {
-                        DEBUG_content("Found META");
-                        // start adding data to the check buffer
-                        addit = true;
-                        needcheck = true;
-                        // skip 'meta '
-                        i += 6;
-                        c = bodylc[i];
-                    }
-                    // are we at the start of a title tag?
-                    else if ((strncmp(bodylc + i + 1, "title", 5) == 0) or (preserve_case and (strncmp(bodylc + i + 1, "TITLE", 5) == 0))) {
-                        DEBUG_content("Found TITLE");
-                        // start adding data to the check buffer
-                        addit = true;
-                        needcheck = true;
-                        // skip 'title>'
-                        i += 7;
-                        c = bodylc[i];
-                    }
-                }
-                // meta tags end at a >
-                // title tags end at the next < (opening of </title>)
-                if (addit && ((c == '>') || (c == '<'))) {
-                    // stop ading data
-                    addit = false;
-                    // add a space before the next word in the check buffer
-                    bodymeta[j++] = 32;
-                }
-
-                if (addit) {
-                    // if we're in "record" mode (i.e. inside a title/metatag), strip certain characters out
-                    // of the data (to sanitise metatags & aid filtering of titles)
-                    //if (c == ',' || c == '=' || c == '"' || c == '\''
-                    //    || c == '(' || c == ')' || c == '.') {
-                    //    // replace with a space
-                    //    c = 32;
-                    //}
-                    // don't bother duplicating spaces
-                    if ((c != 32) || (c == 32 && (bodymeta[j - 1] != 32))) {
-                        bodymeta[j++] = c; // copy it to the filtered copy
-                    }
-                }
-            }
-            if (needcheck) {
-                bodymeta[j++] = '\0';
-                DEBUG_content(bodymeta);
-                bodymetalen = j;
-                checkphrase(bodymeta, bodymetalen, NULL, NULL, foc, phraselist, limit, searchterms);
-            }
-            else
-                DEBUG_content("Nothing to filter");
-
-            delete[] bodymeta;
-            // surely the intention is to search *only* meta/title, so always exit
-            delete[] bodylc;
+    if (!searchterms && do_strip) {
+        bodynohtml = new char[body_no_punc_len + 128 + 1];
+        std::memset(bodynohtml, 0, body_no_punc_len + 128 + 1);
+        off_t bodynohtmllen = body_no_punc_len;
+        clear_html(body_no_punc, body_no_punc_len, bodynohtml, bodynohtmllen);
+        DEBUG_content("Checking smart content");
+        checkphrase(bodynohtml, bodynohtmllen, NULL, NULL, foc, phraselist, limit, searchterms);
+        if (isItNaughty || isException) {
+            delete[] body_no_punc;
             delete[] bodynohtml;
             if (hexdecoded != rawbody)
                 delete[] hexdecoded;
-            return;
+            return; // Well there is no point in continuing is there?
         }
-
-        if (do_nohtml) {
-            // if we fell through to here, use the one that's been hex decoded AND stripped
-            // Strip HTML
-            DEBUG_content("\"Smart\" filtering is enabled");
-            // we need this extra byte *
-            bool inhtml = false; // to flag if our pointer is within a html <>
-            bool addit; // flag if we should copy this char to filtered version
-            j = 1;
-            bodynohtml[0] = 32; // * for this
-            for (off_t i = 0; i < hexdecodedlen; i++) {
-                addit = true;
-                c = bodylc[i];
-                if (c == '<') {
-                    inhtml = true; // flag we are inside a html <>
-                }
-                if (c == '>') { // flag we have just left a html <>
-                    inhtml = false;
-                    c = 32;
-                }
-                if (inhtml) {
-                    addit = false;
-                }
-                if (c == 32) {
-                    if (bodynohtml[j - 1] == 32) { // * and this
-                        addit = false;
-                    }
-                }
-                if (addit) { // if it passed the filters
-                    bodynohtml[j++] = c; // copy it to the filtered copy
-                }
-            }
-            DEBUG_content("Checking smart content");
-            checkphrase(bodynohtml, j - 1, NULL, NULL, foc, phraselist, limit, searchterms);
+        if (scan_both_case && make_lower(bodynohtml, bodynohtmllen)) {  // no point in re-scanning if no upper case
+            checkphrase(bodynohtml, bodynohtmllen, NULL, NULL, foc, phraselist, limit, searchterms);
             if (isItNaughty || isException) {
-                delete[] bodylc;
+                delete[] body_no_punc;
+                body_no_punc = nullptr;
                 delete[] bodynohtml;
+                bodynohtml = nullptr;
                 if (hexdecoded != rawbody)
                     delete[] hexdecoded;
                 return; // Well there is no point in continuing is there?
             }
         }
-
-        if (!do_raw) {
-            delete[] bodylc;
-            delete[] bodynohtml;
-            if (hexdecoded != rawbody)
-                delete[] hexdecoded;
-            return; // only doing nohtml mode filtering
-        } else {
-            DEBUG_content("Checking raw content");
-
-            if (do_nohtml) { // already removed if not!
-                // replace html tag start and finish with space so that Start and finish words are detected
-                for (i = 0; i < hexdecodedlen; i++) {
-                    c = bodylc[i];
-                    if (c == '>' || c == '<')
-                        bodylc[i] = 32;
-                }
-            }
-
-            // check unstripped content
-            checkphrase(bodylc, hexdecodedlen, url, domain, foc, phraselist, limit, searchterms);
-            if (isItNaughty || isException) {
-                delete[] bodylc;
-                delete[] bodynohtml;
-                if (hexdecoded != rawbody)
-                    delete[] hexdecoded;
-                return; // Well there is no point in continuing is there?
-            }
-        }
-
-        // second time round the case loop (if there is a second time),
-        // do preserve case (exotic encodings)
-        preserve_case = true;
+        delete[] bodynohtml;
+        bodynohtml = nullptr;
     }
-    delete[] bodylc;
-    delete[] bodynohtml;
+
+    if (!do_raw) {
+        delete[] body_no_punc;
+        body_no_punc = nullptr;
+        if (hexdecoded != rawbody)
+            delete[] hexdecoded;
+        return;
+    }
+
+    // Now just dealing with raw scan
+
+    char *textraw = body_no_punc;
+    off_t textraw_len = body_no_punc_len;
+
+    if (do_strip) {    // we need to space out '<>' as these where kept earlier in order to do strip
+        textraw = new char[body_no_punc_len + 128 + 1];
+        std::memset(textraw, 0, body_no_punc_len + 128 + 1);
+        clear_gtlt(body_no_punc, body_no_punc_len, textraw, textraw_len);
+    }
+
+    checkphrase(textraw, textraw_len, url, domain, foc, phraselist, limit, searchterms);
+    if (isItNaughty || isException) {
+        if (textraw != body_no_punc)
+            delete[] textraw;
+        delete[] body_no_punc;
+        if (hexdecoded != rawbody)
+            delete[] hexdecoded;
+        return; // Well there is no point in continuing is there?
+    }
+
+    if (scan_both_case && make_lower(textraw, textraw_len)) {
+        checkphrase(textraw, textraw_len, url, domain, foc, phraselist, limit, searchterms);
+    }
+
+    // done so delete temporary stores
+    if (textraw != body_no_punc)
+        delete[] textraw;
+    delete[] body_no_punc;
     if (hexdecoded != rawbody)
         delete[] hexdecoded;
+    return;
 }
 
 // check the phrase lists

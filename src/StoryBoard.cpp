@@ -848,6 +848,8 @@ bool StoryBoard::runFunct(unsigned int fID, NaughtyFilter &cm) {
                             cm.result.swapChar(' ', '+');
                         }
                         //E2LOGGER_warning("searchterm result after swap is ", cm.result);
+                        if(o.naughty.preserve_case==0)
+                            cm.result.toLower();
                         cm.search_words = cm.result.sort_search();
                     };
                     break;

@@ -14,6 +14,7 @@
 #include <syslog.h>
 #include <algorithm>
 #include "ListContainer.hpp"
+#include "ListMeta.hpp"
 #include "OptionContainer.hpp"
 #include "RegExp.hpp"
 #include "Logger.hpp"
@@ -174,10 +175,18 @@ bool ListContainer::readPhraseList(const char *filename, bool isexception, int c
             // convert to lowercase - unless this is, for example,
             // a phraselist in an odd character encoding which has
             // been marked as not to be converted
-            if (caseinsensitive)
-                line.toLower();
-            if (line.startsWith("<"))
+            if (line.startsWith("<")) {
+                if (o.naughty.preserve_case == 0)  // just scan lower case
+                    line.toLower();
                 readPhraseListHelper(line, isexception, catindex, timeindex, nlimit);
+                if (o.naughty.preserve_case == 2) {   // scan both preserving case and lower case
+                    bool changed;
+                    line.toLower(changed);
+                    if(changed) {   // create lower case entry if original was not already lc
+                        readPhraseListHelper(line, isexception, catindex, timeindex, nlimit);
+                    }
+                }
+            }
                 // handle included list files
             else if (line.startsWith(".")) {
                 temp = line.after(".include<").before(">");
@@ -336,9 +345,12 @@ bool ListContainer::addToItemListPhrase(const char *s, size_t len, int type, int
 
 //bool ListContainer::ifsreadItemList(std::istream *input, const char *list_pwd, int len, bool checkendstring, const char *endstring, bool do_includes, bool startswith, int filters)
 bool
-ListContainer::ifsreadItemList(const char *filename, std::istream *input, String basedir, const char *list_pwd, int len, bool checkendstring,
-                               const char *endstring, bool do_includes, bool startswith, int filters) {
+ListContainer::ifsreadItemList(const char *filename, std::istream *input, String basedir,
+                               const char *list_pwd, int len, bool checkendstring,
+                               const char *endstring, bool do_includes, bool startswith, int filters,
+                               bool issearchterm) {
     unsigned int mem_used = 2;
+    bool allocate_mem = true;
     RegExp re;
     re.comp("^.*\\:[0-9]+\\/.*");
     //RegResult Rre;
@@ -356,13 +368,17 @@ ListContainer::ifsreadItemList(const char *filename, std::istream *input, String
 #endif
     }
 
+    if (is_map||is_timelist||is_iplist)
+        allocate_mem = false;
+
     if (filters != 32)
         DEBUG_config("Converting to lowercase");
-
-    if (!increaseMemoryBy(len + 2)) {
-        E2LOGGER_error("Memory allocation failed");
-        return false;
-    }; // Allocate some memory to hold file
+    if (allocate_mem) {
+        if (!increaseMemoryBy(len + 2)) {
+            E2LOGGER_error("Memory allocation failed");
+            return false;
+        }; // Allocate some memory to hold file
+    }
     String temp, inc, hostname, url;
     //char linebuffer[2048];
     char linebuffer[20000];    // increased to allow checking of line length
@@ -429,7 +445,8 @@ ListContainer::ifsreadItemList(const char *filename, std::istream *input, String
                 }
                 inc.fullPath(basedir);
                 int list_no = -1;
-                if (!readAnotherItemList(inc.toCharArray(), list_pwd, startswith, filters, list_no)) { // read it
+                if (!readAnotherItemList(inc.toCharArray(), list_pwd, startswith, filters,
+                                         list_no,issearchterm)) { // read it
                     read_errors = true;
              //       return false;
                 } else {
@@ -465,7 +482,6 @@ ListContainer::ifsreadItemList(const char *filename, std::istream *input, String
             }
         }
         if (temp.length() > 0) {
-            mem_used += temp.length() + 1;
             if (is_iplist) {
                 addToIPList(temp);
             } else if (is_timelist) {
@@ -474,16 +490,50 @@ ListContainer::ifsreadItemList(const char *filename, std::istream *input, String
             } else if (is_map) {
                 addToDataMap(temp);
             } else {
+                mem_used += temp.length() + 1;
                 if (mem_used > data_memory) {
                     if(!increaseMemoryBy(20000)) {
                         E2LOGGER_error("Memory allocation error");
                         return false;
                     };
                 }
-                addToItemList(temp.toCharArray(), temp.length()); // add to unsorted list
+                if(!issearchterm) {
+                    addToItemList(temp.toCharArray(), temp.length()); // add to unsorted list
+                } else {
+                    switch (o.naughty.preserve_case) {
+                        case 0:
+                            temp.toLower();
+                            temp = temp.sort_search();
+                            addToItemList(temp.toCharArray(), temp.length()); // add to unsorted list
+                            break;
+                        case 1:
+                            temp = temp.sort_search();
+                            addToItemList(temp.toCharArray(), temp.length()); // add to unsorted list
+                            break;
+                        case 2:
+                            temp = temp.sort_search();
+                            addToItemList(temp.toCharArray(), temp.length()); // add to unsorted list
+                            bool changed;
+                            temp.toLower(changed);
+                            if (changed) {
+                                DEBUG_debug("Adding 2nd lower-case search term ", temp);
+                                mem_used += temp.length() + 1;
+                                if (mem_used > data_memory) {
+                                    if(!increaseMemoryBy(20000)) {
+                                        E2LOGGER_error("Memory allocation error");
+                                        return false;
+                                    };
+                                }
+                                temp = temp.sort_search();
+                                addToItemList(temp.toCharArray(), temp.length()); // add to unsorted list
+                            }
+                            break;
+                    }
+
+                    }
+                }
             }
         }
-    }
 
     if (is_iplist) {
         if (is_map) {
@@ -584,7 +634,7 @@ ListContainer::ifsreadItemList(const char *filename, std::istream *input, String
             std::cerr << "Search for philip got " << tg.c_str() << std::endl;
         }
     }
-    if ((mem_used + 20) < data_memory) {  // free up unused memory
+    if (allocate_mem && (mem_used + 20) < data_memory) {  // free up unused memory
         data = (char *) realloc(data, (mem_used + 20) * sizeof(char));
         if (data == nullptr)
             return false;
@@ -618,7 +668,7 @@ bool ListContainer::ifsReadSortItemList(std::ifstream *input, String basedir, co
 
 // for item lists - read item list from file. checkme - what is startswith? is it used? what is filters?
 bool ListContainer::readItemList(const char *filename, const char *list_pwd, bool startswith, int filters, bool isip,
-                                 bool istime, bool ismap) {
+                                 bool istime, bool ismap, bool issearchterm) {
     ++refcount;
     sourcefile = filename;
     sourcestartswith = startswith;
@@ -659,7 +709,8 @@ bool ListContainer::readItemList(const char *filename, const char *list_pwd, boo
     }
     String base_dir(filename);
     base_dir.baseDir();
-    if (!ifsreadItemList(filename,&listfile, base_dir, list_pwd, len, false, NULL, true, startswith, filters)) {
+    if (!ifsreadItemList(filename,&listfile, base_dir, list_pwd, len, false,
+                         NULL, true, startswith, filters, issearchterm)) {
         listfile.close();
         E2LOGGER_error("*List Error* while reading: ", filename);
         return false;
@@ -695,8 +746,10 @@ bool ListContainer::readStdinItemList(bool startswith, int filters, const char *
 
 
 // for item lists - read nested item lists
-bool ListContainer::readAnotherItemList(const char *filename, const char *list_pwd, bool startswith, int filters, int &result) {
-    result = o.lm.newItemList(filename, list_pwd, startswith, filters, false, is_iplist, is_timelist, is_map);
+bool ListContainer::readAnotherItemList(const char *filename, const char *list_pwd, bool startswith,
+                                        int filters, int &result,bool issearchterms) {
+    result = o.lm.newItemList(filename, list_pwd, startswith, filters, false, is_iplist,
+                              is_timelist, is_map, issearchterms);
     if (result < 0) {
         //E2LOGGER_error("*List Error* unable to read file: ", filename);
         return false;

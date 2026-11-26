@@ -239,6 +239,20 @@ void String::toLower()
     delete[] c;
 }
 
+void String::toLower(bool &changed)
+{
+    changed = false;
+    unsigned int l = this->length();
+    char *c = new char[l + 1];
+    const char *d = this->c_str();
+    for (unsigned int i = 0; i < l; i++) {
+        c[i] = tolower(d[i]);
+        if (c[i] != d[i])
+            changed = true;
+    }
+    *this = String(c, l);
+    delete[] c;
+}
 void String::toUpper()
 {
     unsigned int l = this->length();
@@ -615,7 +629,7 @@ String String::md5()
 
 String String::sort_search()
 {
-    this->toLower();
+    //this->toLower();
     int ln = this->length();
     if (ln < 3) {
         return (*this);

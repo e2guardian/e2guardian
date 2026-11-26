@@ -190,6 +190,14 @@ class NaughtyFilter
     void checkme(const char *rawbody, off_t rawbodylen, const String *url, const String *domain,
         FOptionContainer* &foc, unsigned int phraselist, int limit, bool searchterms = false);
 
+    void clear_punct(const char* text, off_t text_len, char* &dctext, off_t &dctext_len);
+    void clear_gtlt(const char* text, off_t text_len, char* &body_no_nogtlt, off_t &dctext_len);
+    void clear_punct_and_gtlt(const char* text, off_t text_len, char* &dctext, off_t &dctext_len);
+    void clear_html(const char* text, off_t text_len, char* &out_text, off_t &out_text_len);
+    bool make_lower(char *text, off_t text_len);
+    void hexdecode(const char* text, off_t text_len, char* &dctext, off_t &dctext_len);
+    void extract_meta(char* text, off_t text_len, char* &metatext, off_t &metatext_len);
+
     String getFlags();
 
     // highest positive (or lowest negative) weighting out of

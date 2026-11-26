@@ -202,7 +202,8 @@ bool ListMeta::load_type(int type, std::deque<String> &list) {
                 };
                 break;
             case LIST_METHOD_READF_EWS :
-                if (readFile(fpath.toCharArray(), pwd.toCharArray(), &rec.list_ref, false, nm.toCharArray())) {
+                if (readFile(fpath.toCharArray(), pwd.toCharArray(), &rec.list_ref,
+                             false, nm.toCharArray())) {
                     list_vec.push_back(rec);
                     if (o.lm.l[rec.list_ref]->read_errors) errors = true;
                 } else {
@@ -211,7 +212,9 @@ bool ListMeta::load_type(int type, std::deque<String> &list) {
                 };
                 break;
             case LIST_METHOD_READF_SWS :
-                if (readFile(fpath.toCharArray(), pwd.toCharArray(), &rec.list_ref, true, nm.toCharArray())) {
+                if (readFile(fpath.toCharArray(), pwd.toCharArray(), &rec.list_ref,
+                             true, nm.toCharArray(),false,false,false,
+                             (type == LIST_TYPE_SEARCH))) {
                     // test dump
                     //DEBUG_debug(fpath, " read ");
                     //o.lm.l[rec.list_ref]->dump_data();  // temp test only
@@ -479,13 +482,15 @@ bool ListMeta::inList(list_info &info, String &tofind, list_result &res) {
 // read in the given file, write the list's ID into the given identifier,
 // sort using startsWith or endsWith depending on sortsw, and create a cache file if desired.
 // listname is used in error messages.
-bool ListMeta::readFile(const char *filename, const char *pwd, unsigned int *whichlist, bool sortsw, const char *listname, bool isip, bool istime, bool ismap) {
+bool ListMeta::readFile(const char *filename, const char *pwd, unsigned int *whichlist, bool sortsw,
+                        const char *listname, bool isip, bool istime, bool ismap, bool issearchterm) {
     DEBUG_config("read File: ", filename);
     if (strlen(filename) < 3) {
         E2LOGGER_error("Required Listname ", listname, " is not defined");
         return false;
     }
-    int res = o.lm.newItemList(filename, pwd, sortsw, 1, true, isip, istime, ismap);
+    int res = o.lm.newItemList(filename, pwd, sortsw, 1, true, isip, istime,
+                               ismap,issearchterm);
     if (res < 0) {
         E2LOGGER_error("Error opening ", listname );
         return false;
