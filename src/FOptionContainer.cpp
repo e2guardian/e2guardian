@@ -257,15 +257,12 @@ bool FOptionContainer::read(const char *filename) {
 
         String mimes = findoptionS("textmimetypes");
         if (mimes != "") {
-            size_t comma = mimes.find(',');
-            while (comma != std::string::npos) {
-                text_mime.push_back(mimes.substr(0, comma));
-                mimes = mimes.substr(comma + 1);
-                comma = mimes.find(',');
+            while(mimes.contains(",")) {
+                text_mime.push_back(mimes.before(","));
+                mimes = mimes.after(",");
             }
-            text_mime.push_back(mimes.substr(0, comma));
-            mimes = mimes.substr(comma + 1);
-#ifdef DEBUG_HIGH
+            text_mime.push_back(mimes);
+#ifdef DEBUG_LOW
             int size = (int) text_mime.size();
             int i;
             for (i = 0; i < size; i++) {
@@ -276,15 +273,12 @@ bool FOptionContainer::read(const char *filename) {
 
         String mimestop = findoptionS("stoptextmimetypes");
         if (mimestop != "") {
-            size_t comma = mimestop.find(',');
-            while (comma != std::string::npos) {
-                text_mime_stop.push_back(mimestop.substr(0, comma));
-                mimes = mimestop.substr(comma + 1);
-                comma = mimestop.find(',');
+            while(mimestop.contains(",")) {
+                text_mime_stop.push_back(mimestop.before(","));
+                mimestop = mimestop.after(",");
             }
-            text_mime_stop.push_back(mimestop.substr(0, comma));
-            mimestop = mimestop.substr(comma + 1);
-#ifdef DEBUG_HIGH
+            text_mime_stop.push_back(mimestop);
+#ifdef DEBUG_LOW
             int size = (int) text_mime_stop.size();
             int i;
             for (i = 0; i < size; i++) {
