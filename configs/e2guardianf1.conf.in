@@ -538,7 +538,7 @@ regexpreplacelist = 'name=searchterms,path=__LISTDIR__/../common/searchregexplis
 regexpboollist = 'name=searchtermexceptions, path=__LISTDIR__/../common/searchexceptionregexplist'
 
 # Search Term list(s) for option 1
-searchlist = 'name=banned,path=__LISTDIR__/bannedsearchlist'
+searchlist = 'name=banned,messageno=521,path=__LISTDIR__/bannedsearchlist'
 searchlist = 'name=override,path=__LISTDIR__/bannedsearchoveridelist'
 
 searchlist = 'name=localbanned,messageno=581,path=__LISTDIR__/localbannedsearchlist'
