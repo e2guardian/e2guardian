@@ -1,5 +1,42 @@
 About "Bug" tags show "https://github.com/e2guardian/e2guardian/issues?q=is%3Aissue+is%3Aclosed" 
 
+version 5.5.10r
+
+December 2026 to September 2025 
+
+    Rewrite mime options in FOptionContainer using String functions to fix #901
+     (comma separated values in stoptextmimetypes leads to oom)
+    
+    ci: use PCRE2 packages on v5.5
+
+    Fix #897 - SIGSEGV when using heaer ident plug-in - thanks to @Willbr
+    Fixes for #890 - Localbannedsearchlist always returns false 
+    	note that revised common/searchrepexplist is required
+    
+   Native PCRE2 support added 
+
+   Fixes to general RegExp logic
+
+    Fix CI lint failure and remove ChatGPT job
+
+    Fix #895 and associated issues with handling of HEAD requests
+     HEAD can have Content-Length but no content expected
+    New storybaord state of 'head' added so that extention checking is
+    disabled with HEAD in revised common.story
+
+    Fix CI lint and remove ChatGPT job
+    Disable pcre (prepare switch to libpcre2-posix3)
+
+    ci: only run ChatGPT analysis when project version changed (v5.5)
+    ci: add version check and guard ChatGPT analysis (v5.5)
+
+    Fix issue #860 - not recognised as human by CloudFlare
+    Fix #858 Display neterror page for Certificate errors
+    Fix #857 Intermitant issue - wrong cert generated
+
+    Update QUICK START section in e2guardian.conf
+    Update nologregexplist list as per issue #740
+
 version 5.5.9r
 
 April 2025 to August 2025

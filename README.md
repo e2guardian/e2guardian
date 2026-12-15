@@ -1,6 +1,6 @@
 # [E2Guardian](http://e2guardian.org)
 
-This is the stable v5.5 version - v5.5.8r
+This is the stable v5.5 version - v5.5.10r
 
 Development of v5.5 is now frozen - just bug-fixes will be applied in v5.5 branch.
 
@@ -52,7 +52,7 @@ Container image for Squid proxy server, Docker Hub: https://hub.docker.com/r/fre
 
 ## License
 
-Copyright 2025, [Frederic Bourgeois](http://numsys.eu), [Philip Pearce] and others.
+Copyright 2026, [Frederic Bourgeois](http://numsys.eu), [Philip Pearce] and others.
 
 This program is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License version 2 as
