@@ -1,0 +1,4 @@
+rules:
+  # Keep a hard size cap while allowing expected distro package replacements.
+  highestWastedBytes: 20MB
+  highestUserWastedPercent: 0.35
